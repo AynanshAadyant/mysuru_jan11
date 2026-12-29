@@ -1,0 +1,24 @@
+@import "tailwindcss";
+@import "leaflet/dist/leaflet.css";
+
+:root {
+  --bg-canvas: #0E1117;
+  --bg-map: #131820;
+  --surface-card: rgba(22, 27, 36, 0.96);
+  --border-subtle: rgba(255, 255, 255, 0.08);
+  --accent-snap: #FFFC00;
+  --accent-transit: #3B82F6;
+  --accent-arrived: #22C55E;
+}
+
+html, body, #root {
+  height: 100%;
+  margin: 0;
+  background-color: var(--bg-canvas);
+  font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+}
+
+.leaflet-container {
+  background: #131820;
+  font-family: inherit;
+}

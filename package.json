@@ -1,0 +1,17 @@
+{
+  "name": "mysuru-jan11",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "dev": "pnpm -r --parallel dev",
+    "build": "pnpm --filter @mysuru/shared build && pnpm --filter @mysuru/api build && pnpm --filter @mysuru/web build",
+    "typecheck": "pnpm --filter @mysuru/shared typecheck && pnpm --filter @mysuru/api typecheck && pnpm --filter @mysuru/web typecheck",
+    "test:unit": "pnpm --filter @mysuru/shared test && pnpm --filter @mysuru/api test:unit && pnpm --filter @mysuru/web test",
+    "test:integration": "pnpm --filter @mysuru/api test:integration",
+    "test:e2e": "pnpm --filter @mysuru/web test:e2e",
+    "test": "pnpm test:unit && pnpm test:integration"
+  },
+  "devDependencies": {
+    "typescript": "^5.7.2"
+  }
+}
