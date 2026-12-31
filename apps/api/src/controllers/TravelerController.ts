@@ -46,6 +46,15 @@ export class TravelerController {
    * @returns `201` JSON with the created traveler card
    */
   public async createTraveler(c: Context<{ Variables: AppVariables }>): Promise<Response> {
+    const existingUserId = c.get('userId');
+    if (existingUserId) {
+      throw new AppError(
+        'CONFLICT',
+        409,
+        'You already have an active status. Edit or delete your existing status instead.',
+      );
+    }
+
     const rawBody = await c.req.json().catch(() => null);
     if (!rawBody || typeof rawBody !== 'object') {
       throw new AppError('VALIDATION_ERROR', 400, 'Request body must be valid JSON.');
@@ -193,5 +202,25 @@ export class TravelerController {
     };
 
     return c.json(body, 200);
+  }
+
+  /**
+   * Handles `DELETE /api/travelers/me`: deletes the authenticated traveler's status,
+   * journey, and associated records, and clears the `mysuru_sid` session cookie.
+   *
+   * @param c Hono request context with authenticated `userId`
+   * @returns `200` JSON `{ ok: true }`
+   */
+  public async deleteMe(c: Context<{ Variables: AppVariables }>): Promise<Response> {
+    const userId = c.get('userId');
+    if (!userId) {
+      throw new AppError('UNAUTHORIZED', 401, 'Valid mysuru_sid cookie required.');
+    }
+
+    await this.deps.db.deleteTraveler(userId);
+    const isSecure = new URL(c.req.url).protocol === 'https:';
+    this.deps.session.clearCookie(c, isSecure);
+
+    return c.json({ ok: true }, 200);
   }
 }

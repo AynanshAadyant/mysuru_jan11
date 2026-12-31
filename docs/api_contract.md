@@ -8,8 +8,9 @@ Binding source of truth for **Frontend**, **Backend**, and **Unit/Integration Te
 | :--- | :--- | :--- | :--- | :--- |
 | `GET` | `/api/me` | Required | `200` | `401` |
 | `GET` | `/api/travelers` | Optional | `200` | `400` |
-| `POST` | `/api/travelers` | None | `201` (+ `Set-Cookie: mysuru_sid`) | `400`, `429` |
+| `POST` | `/api/travelers` | Optional (`409` if already active) | `201` (+ `Set-Cookie: mysuru_sid`) | `400`, `409`, `429` |
 | `PATCH` | `/api/travelers/me` | Required | `200` | `400`, `401` |
+| `DELETE` | `/api/travelers/me` | Required | `200` (clears `mysuru_sid`) | `401` |
 | `POST` | `/api/friends/:friendId` | Required | `201` | `400`, `401`, `404`, `409` |
 | `DELETE` | `/api/friends/:friendId` | Required | `200` | `401`, `404` |
 | `GET` | `/api/updates` | Optional | `200` | — |
@@ -102,6 +103,10 @@ Returns the authenticated user's full card object (same shape as an item above w
 ## `PATCH /api/travelers/me`
 
 Partial update payload accepting optional subsets of `profile`, `timeline`, `live_state`, and `contacts`. Backend routes each subset only to its corresponding table.
+
+## `DELETE /api/travelers/me`
+
+Deletes the authenticated traveler's status, journey, and associated records, and clears the `mysuru_sid` cookie. Returns `200`: `{ "ok": true }`.
 
 ## `POST /api/friends/:friendId` & `DELETE /api/friends/:friendId`
 

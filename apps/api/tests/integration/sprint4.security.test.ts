@@ -97,9 +97,96 @@ describe('Sprint 4 Security Audit Tests', () => {
     });
 
     expect(r1.status).toBe(201);
+    expect(r1.headers.get('x-ratelimit-limit')).toBe('2');
+    expect(r1.headers.get('x-ratelimit-remaining')).toBe('1');
     expect(r2.status).toBe(201);
+    expect(r2.headers.get('x-ratelimit-remaining')).toBe('0');
     expect(r3.status).toBe(429);
+    expect(r3.headers.get('retry-after')).toBeTruthy();
     const errBody = await r3.json();
     expect(errBody.error.code).toBe('RATE_LIMITED');
+  });
+
+  it('applies stricter default rate limit on POST /api/travelers than GET /api/travelers', async () => {
+    const adapter = createTestDbAdapter();
+    const app = createApp(adapter, { cookieSecure: false });
+
+    const payload = JSON.stringify({
+      name: 'Tiered User',
+      origin_city: 'Delhi / NCR',
+      mode: 'TRAIN',
+    });
+
+    for (let i = 0; i < 5; i++) {
+      const res = await app.request('/api/travelers', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'cf-connecting-ip': '9.8.7.6' },
+        body: payload,
+      });
+      expect(res.status).toBe(201);
+    }
+
+    const sixthCreate = await app.request('/api/travelers', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'cf-connecting-ip': '9.8.7.6' },
+      body: payload,
+    });
+    expect(sixthCreate.status).toBe(429);
+    expect(sixthCreate.headers.get('x-ratelimit-limit')).toBe('5');
+
+    // Read bucket for the same IP is independent and still allowed
+    const readRes = await app.request('/api/travelers', {
+      headers: { 'cf-connecting-ip': '9.8.7.6' },
+    });
+    expect(readRes.status).toBe(200);
+    expect(readRes.headers.get('x-ratelimit-limit')).toBe('120');
+  });
+
+  it('allows only one active status per mysuru_sid cookie and permits recreation after delete', async () => {
+    const adapter = createTestDbAdapter();
+    const app = createApp(adapter, { cookieSecure: false });
+
+    const payload = JSON.stringify({
+      name: 'Single Status User',
+      origin_city: 'Delhi / NCR',
+      mode: 'TRAIN',
+    });
+
+    const first = await app.request('/api/travelers', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: payload,
+    });
+    expect(first.status).toBe(201);
+    const cookie = (first.headers.get('set-cookie') ?? '').split(';')[0];
+
+    // Second POST with the same active cookie -> 409 CONFLICT
+    const duplicate = await app.request('/api/travelers', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Cookie: cookie },
+      body: payload,
+    });
+    expect(duplicate.status).toBe(409);
+    const dupBody = await duplicate.json();
+    expect(dupBody.error.code).toBe('CONFLICT');
+
+    // Feed still has only 1 traveler
+    const feedBeforeDelete = await app.request('/api/travelers');
+    expect((await feedBeforeDelete.json()).total).toBe(1);
+
+    // Delete existing status -> 200
+    const delRes = await app.request('/api/travelers/me', {
+      method: 'DELETE',
+      headers: { Cookie: cookie },
+    });
+    expect(delRes.status).toBe(200);
+
+    // Now creating a new status even with the old stale cookie succeeds -> 201
+    const recreate = await app.request('/api/travelers', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Cookie: cookie },
+      body: payload,
+    });
+    expect(recreate.status).toBe(201);
   });
 });

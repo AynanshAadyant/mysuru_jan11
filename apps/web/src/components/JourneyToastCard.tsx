@@ -1,12 +1,15 @@
-import type { TravelStatus, TravelerFeedItem } from '@mysuru/shared';
+import { formatHoursDuration, type TravelStatus, type TravelerFeedItem } from '@mysuru/shared';
 import {
   ChevronDown,
   ChevronUp,
+  Clock,
   Contact,
   ExternalLink,
   Mail,
+  Pencil,
   Phone,
   Star,
+  Trash2,
   UserCheck,
   UserPlus,
 } from 'lucide-react';
@@ -19,6 +22,8 @@ export interface JourneyToastCardProps {
   isMe: boolean;
   onSelect: (traveler: TravelerFeedItem) => void;
   onToggleFriend: (traveler: TravelerFeedItem) => void;
+  onEditMe?: () => void;
+  onDeleteMe?: () => void;
 }
 
 const STATUS_BADGE_COLORS: Record<TravelStatus, string> = {
@@ -40,6 +45,8 @@ export function JourneyToastCard({
   isMe,
   onSelect,
   onToggleFriend,
+  onEditMe,
+  onDeleteMe,
 }: JourneyToastCardProps) {
   const [contactsOpen, setContactsOpen] = useState(false);
 
@@ -95,7 +102,38 @@ export function JourneyToastCard({
             {traveler.status.replace(/_/g, ' ')}
           </span>
 
-          {!isMe && (
+          {isMe ? (
+            <div className="flex items-center gap-1">
+              {onEditMe && (
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    onEditMe();
+                  }}
+                  aria-label="Edit my status"
+                  className="inline-flex h-9 items-center gap-1 rounded-full border border-white/15 bg-white/5 px-2.5 text-xs font-semibold text-white transition hover:border-white/30"
+                >
+                  <Pencil className="h-3.5 w-3.5 text-[#FFFC00]" />
+                  <span>Edit</span>
+                </button>
+              )}
+              {onDeleteMe && (
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    onDeleteMe();
+                  }}
+                  aria-label="Delete my status"
+                  className="inline-flex h-9 items-center gap-1 rounded-full border border-red-400/25 bg-red-500/10 px-2.5 text-xs font-semibold text-red-300 transition hover:border-red-400/50 hover:bg-red-500/20"
+                >
+                  <Trash2 className="h-3.5 w-3.5" />
+                  <span className="sr-only sm:not-sr-only">Delete</span>
+                </button>
+              )}
+            </div>
+          ) : (
             <button
               type="button"
               onClick={(e) => {
@@ -125,7 +163,7 @@ export function JourneyToastCard({
         </div>
       </div>
 
-      {/* Dotted Journey Track */}
+      {/* Dotted / Phase Journey Track */}
       <DottedJourneyTrack
         avatarEmoji={traveler.avatar_emoji}
         originCity={traveler.origin_city}
@@ -137,7 +175,37 @@ export function JourneyToastCard({
         campusEta={traveler.campus_eta}
         status={traveler.status}
         progress={traveler.progress}
+        totalHours={traveler.total_hours}
+        elapsedHours={traveler.elapsed_hours}
+        phases={traveler.phases}
       />
+
+      {/* Collaboration Timing Pill (compact) */}
+      {(traveler.collab_from || traveler.collab_to) && (
+        <div className="mt-2 inline-flex items-center gap-1.5 rounded-full border border-blue-400/25 bg-blue-500/10 px-2.5 py-0.5 text-[11px] text-blue-200">
+          <Clock className="h-3 w-3 text-blue-300" />
+          <span className="tabular-nums">
+            Collab:{' '}
+            {traveler.collab_from
+              ? new Date(traveler.collab_from).toLocaleString('en-IN', {
+                  month: 'short',
+                  day: 'numeric',
+                  hour: '2-digit',
+                  minute: '2-digit',
+                })
+              : 'Now'}
+            {' → '}
+            {traveler.collab_to
+              ? new Date(traveler.collab_to).toLocaleString('en-IN', {
+                  month: 'short',
+                  day: 'numeric',
+                  hour: '2-digit',
+                  minute: '2-digit',
+                })
+              : 'Open'}
+          </span>
+        </div>
+      )}
 
       {/* Expanded Inline Details */}
       {isSelected && (
@@ -145,12 +213,70 @@ export function JourneyToastCard({
           className="mt-3 space-y-2.5 border-t border-white/10 pt-2.5 text-xs"
           onClick={(e) => e.stopPropagation()}
         >
+          {/* Phase-by-Phase Itinerary */}
+          {traveler.phases && traveler.phases.length > 0 && (
+            <div className="space-y-1.5">
+              <span className="block text-[10px] font-semibold uppercase tracking-wider text-white/45">
+                Phase-Wise Itinerary ({traveler.elapsed_hours.toFixed(1)}h /{' '}
+                {traveler.total_hours.toFixed(1)}h)
+              </span>
+              {traveler.phases.map((phase) => (
+                <div
+                  key={phase.id}
+                  className="rounded-xl border border-white/10 bg-[#0E1117]/70 p-2 text-[11px]"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-semibold text-white">
+                      Phase {phase.phase_order}: {phase.from_location} → {phase.to_location}
+                    </span>
+                    <span className="shrink-0 rounded-full bg-white/10 px-2 py-0.5 text-[10px] font-medium text-[#FFFC00] tabular-nums">
+                      {phase.mode}
+                      {phase.transport_ref ? ` · ${phase.transport_ref}` : ''}
+                    </span>
+                  </div>
+                  <div className="mt-1 flex items-center justify-between text-white/65 tabular-nums">
+                    <span>
+                      {new Date(phase.start_at).toLocaleString('en-IN', {
+                        month: 'short',
+                        day: 'numeric',
+                        hour: '2-digit',
+                        minute: '2-digit',
+                      })}{' '}
+                      →{' '}
+                      {new Date(phase.end_at).toLocaleString('en-IN', {
+                        month: 'short',
+                        day: 'numeric',
+                        hour: '2-digit',
+                        minute: '2-digit',
+                      })}
+                    </span>
+                    <span>
+                      {formatHoursDuration(phase.duration_hours)} · {phase.progress}%
+                    </span>
+                  </div>
+                  {phase.collab_note && (
+                    <p className="mt-1 text-blue-200/90">“{phase.collab_note}”</p>
+                  )}
+                </div>
+              ))}
+            </div>
+          )}
+
           <div className="grid grid-cols-2 gap-2 text-white/80">
             <div>
-              <span className="block text-[10px] uppercase text-white/45">Transport</span>
+              <span className="block text-[10px] uppercase text-white/45">Journey Start</span>
               <span className="font-medium tabular-nums">
-                {traveler.mode}
-                {traveler.transport_ref ? ` · ${traveler.transport_ref}` : ''}
+                {traveler.journey_start_at || traveler.boarding_at
+                  ? new Date(traveler.journey_start_at || traveler.boarding_at!).toLocaleString(
+                      'en-IN',
+                      {
+                        month: 'short',
+                        day: 'numeric',
+                        hour: '2-digit',
+                        minute: '2-digit',
+                      },
+                    )
+                  : `${traveler.mode}${traveler.transport_ref ? ` · ${traveler.transport_ref}` : ''}`}
               </span>
             </div>
             <div>

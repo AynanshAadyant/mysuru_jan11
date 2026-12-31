@@ -2,6 +2,7 @@ import type {
   ContactsPayload,
   CreateTravelerInput,
   PatchTravelerInput,
+  RawTravelPhase,
   TravelStatus,
   UpdateTag,
 } from '@mysuru/shared';
@@ -91,16 +92,45 @@ const TABLE_DEFINITIONS: TableDefinition[] = [
           user_id             TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
           mode                TEXT NOT NULL,
           transport_ref       TEXT,
+          journey_start_at    TEXT,
           boarding_at         TEXT,
           arrival_city        TEXT,
           arrival_at          TEXT,
           campus_eta          TEXT,
+          collab_from         TEXT,
+          collab_to           TEXT,
           updated_at          TEXT NOT NULL
         )`,
         params: [],
       },
       {
         sql: 'CREATE INDEX IF NOT EXISTS idx_timelines_mode_ref ON travel_timelines(mode, transport_ref)',
+        params: [],
+      },
+    ],
+  },
+  {
+    table: 'travel_phases',
+    statements: [
+      {
+        sql: `CREATE TABLE IF NOT EXISTS travel_phases (
+          id                  TEXT PRIMARY KEY,
+          user_id             TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+          phase_order         INTEGER NOT NULL,
+          from_location       TEXT NOT NULL,
+          to_location         TEXT NOT NULL,
+          mode                TEXT NOT NULL,
+          transport_ref       TEXT,
+          start_at            TEXT NOT NULL,
+          end_at              TEXT NOT NULL,
+          collab_note         TEXT,
+          created_at          TEXT NOT NULL,
+          updated_at          TEXT NOT NULL
+        )`,
+        params: [],
+      },
+      {
+        sql: 'CREATE INDEX IF NOT EXISTS idx_travel_phases_user_order ON travel_phases(user_id, phase_order)',
         params: [],
       },
     ],
@@ -232,6 +262,15 @@ export class DatabaseService {
     if (missingStatements.length > 0) {
       await this.db.batch(missingStatements);
     }
+
+    // Ensure v1 columns exist on travel_timelines for databases initialized with 0001_init.sql
+    for (const col of ['journey_start_at', 'collab_from', 'collab_to']) {
+      try {
+        await this.db.queryOne(`SELECT ${col} FROM travel_timelines LIMIT 1`);
+      } catch {
+        await this.db.execute(`ALTER TABLE travel_timelines ADD COLUMN ${col} TEXT`);
+      }
+    }
   }
 
   /**
@@ -293,16 +332,19 @@ export class DatabaseService {
       },
       {
         sql: `INSERT INTO travel_timelines
-          (user_id, mode, transport_ref, boarding_at, arrival_city, arrival_at, campus_eta, updated_at)
-          VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+          (user_id, mode, transport_ref, journey_start_at, boarding_at, arrival_city, arrival_at, campus_eta, collab_from, collab_to, updated_at)
+          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         params: [
           userId,
-          payload.mode,
-          payload.transport_ref ?? null,
-          payload.boarding_at ?? null,
-          payload.arrival_city ?? null,
-          payload.arrival_at ?? null,
-          payload.campus_eta ?? null,
+          payload.phases?.[0]?.mode ?? payload.mode,
+          payload.transport_ref ?? payload.phases?.[0]?.transport_ref ?? null,
+          payload.journey_start_at ?? payload.phases?.[0]?.start_at ?? null,
+          payload.boarding_at ?? payload.phases?.[0]?.start_at ?? null,
+          payload.arrival_city ?? payload.phases?.[payload.phases.length - 1]?.to_location ?? null,
+          payload.arrival_at ?? payload.phases?.[payload.phases.length - 1]?.end_at ?? null,
+          payload.campus_eta ?? payload.phases?.[payload.phases.length - 1]?.end_at ?? null,
+          payload.collab_from ?? null,
+          payload.collab_to ?? null,
           now,
         ],
       },
@@ -337,6 +379,30 @@ export class DatabaseService {
       });
     }
 
+    if (payload.phases && payload.phases.length > 0) {
+      payload.phases.forEach((phase, idx) => {
+        statements.push({
+          sql: `INSERT INTO travel_phases
+            (id, user_id, phase_order, from_location, to_location, mode, transport_ref, start_at, end_at, collab_note, created_at, updated_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          params: [
+            crypto.randomUUID(),
+            userId,
+            idx + 1,
+            phase.from_location,
+            phase.to_location,
+            phase.mode,
+            phase.transport_ref ?? null,
+            phase.start_at,
+            phase.end_at,
+            phase.collab_note ?? null,
+            now,
+            now,
+          ],
+        });
+      });
+    }
+
     if (includeInitialFriend && payload.initial_friend_id) {
       statements.push({
         sql: 'INSERT INTO friendships (user_id, friend_id, created_at) VALUES (?, ?, ?)',
@@ -354,11 +420,11 @@ export class DatabaseService {
    * @returns Joined traveler row or `null`
    */
   public async getMeRow(userId: string): Promise<JoinedTravelerRow | null> {
-    return this.db.queryOne<JoinedTravelerRow>(
+    const row = await this.db.queryOne<JoinedTravelerRow>(
       `SELECT
         p.user_id AS id,
         p.name, p.college, p.origin_city, p.origin_lat, p.origin_lng, p.avatar_emoji, p.role,
-        t.mode, t.transport_ref, t.boarding_at, t.arrival_city, t.arrival_at, t.campus_eta,
+        t.mode, t.transport_ref, t.journey_start_at, t.boarding_at, t.arrival_city, t.arrival_at, t.campus_eta, t.collab_from, t.collab_to,
         s.status, s.location_note, s.free_to_meet, s.updated_at AS status_updated_at,
         c.phone, c.email, c.linkedin_url, c.instagram_handle, c.telegram_handle
       FROM user_profiles p
@@ -368,6 +434,9 @@ export class DatabaseService {
       WHERE p.user_id = ?`,
       [userId],
     );
+    if (!row) return null;
+    await this.attachPhases([row]);
+    return row;
   }
 
   /**
@@ -442,7 +511,7 @@ export class DatabaseService {
       `SELECT
         p.user_id AS id,
         p.name, p.college, p.origin_city, p.origin_lat, p.origin_lng, p.avatar_emoji, p.role,
-        t.mode, t.transport_ref, t.boarding_at, t.arrival_city, t.arrival_at, t.campus_eta,
+        t.mode, t.transport_ref, t.journey_start_at, t.boarding_at, t.arrival_city, t.arrival_at, t.campus_eta, t.collab_from, t.collab_to,
         s.status, s.location_note, s.free_to_meet, s.updated_at AS status_updated_at,
         c.phone, c.email, c.linkedin_url, c.instagram_handle, c.telegram_handle,
         CASE WHEN f.friend_id IS NOT NULL THEN 1 ELSE 0 END AS is_friend
@@ -457,10 +526,39 @@ export class DatabaseService {
       [meIdParam, ...filterParams, filters.limit, filters.offset],
     );
 
+    await this.attachPhases(rows);
+
     return {
       rows,
       total: Number(countRow?.total ?? 0),
     };
+  }
+
+  /**
+   * Fetches ordered `travel_phases` rows for a list of traveler rows and attaches them.
+   */
+  private async attachPhases(rows: JoinedTravelerRow[]): Promise<void> {
+    if (rows.length === 0) return;
+    const placeholders = rows.map(() => '?').join(', ');
+    const userIds = rows.map((r) => r.id);
+    const phaseRows = await this.db.query<RawTravelPhase & { user_id: string }>(
+      `SELECT id, user_id, phase_order, from_location, to_location, mode, transport_ref, start_at, end_at, collab_note
+       FROM travel_phases
+       WHERE user_id IN (${placeholders})
+       ORDER BY phase_order ASC`,
+      userIds,
+    );
+
+    const byUser = new Map<string, RawTravelPhase[]>();
+    for (const p of phaseRows) {
+      const list = byUser.get(p.user_id) ?? [];
+      list.push(p);
+      byUser.set(p.user_id, list);
+    }
+
+    for (const row of rows) {
+      row.phases = byUser.get(row.id) ?? [];
+    }
   }
 
   /**
@@ -510,37 +608,88 @@ export class DatabaseService {
       });
     }
 
-    if (patch.timeline) {
+    if (patch.timeline || (patch.phases && patch.phases.length > 0)) {
       const sets: string[] = ['updated_at = ?'];
       const params: unknown[] = [now];
-      if (patch.timeline.mode !== undefined) {
+      const firstPhase = patch.phases?.[0];
+      const lastPhase = patch.phases?.[patch.phases.length - 1];
+
+      const mode = patch.timeline?.mode ?? firstPhase?.mode;
+      const transportRef = patch.timeline?.transport_ref !== undefined ? patch.timeline.transport_ref : firstPhase?.transport_ref;
+      const journeyStartAt = patch.timeline?.journey_start_at !== undefined ? patch.timeline.journey_start_at : firstPhase?.start_at;
+      const boardingAt = patch.timeline?.boarding_at !== undefined ? patch.timeline.boarding_at : firstPhase?.start_at;
+      const arrivalCity = patch.timeline?.arrival_city !== undefined ? patch.timeline.arrival_city : lastPhase?.to_location;
+      const arrivalAt = patch.timeline?.arrival_at !== undefined ? patch.timeline.arrival_at : lastPhase?.end_at;
+      const campusEta = patch.timeline?.campus_eta !== undefined ? patch.timeline.campus_eta : lastPhase?.end_at;
+
+      if (mode !== undefined) {
         sets.push('mode = ?');
-        params.push(patch.timeline.mode);
+        params.push(mode);
       }
-      if (patch.timeline.transport_ref !== undefined) {
+      if (transportRef !== undefined) {
         sets.push('transport_ref = ?');
-        params.push(patch.timeline.transport_ref);
+        params.push(transportRef);
       }
-      if (patch.timeline.boarding_at !== undefined) {
+      if (journeyStartAt !== undefined) {
+        sets.push('journey_start_at = ?');
+        params.push(journeyStartAt);
+      }
+      if (boardingAt !== undefined) {
         sets.push('boarding_at = ?');
-        params.push(patch.timeline.boarding_at);
+        params.push(boardingAt);
       }
-      if (patch.timeline.arrival_city !== undefined) {
+      if (arrivalCity !== undefined) {
         sets.push('arrival_city = ?');
-        params.push(patch.timeline.arrival_city);
+        params.push(arrivalCity);
       }
-      if (patch.timeline.arrival_at !== undefined) {
+      if (arrivalAt !== undefined) {
         sets.push('arrival_at = ?');
-        params.push(patch.timeline.arrival_at);
+        params.push(arrivalAt);
       }
-      if (patch.timeline.campus_eta !== undefined) {
+      if (campusEta !== undefined) {
         sets.push('campus_eta = ?');
-        params.push(patch.timeline.campus_eta);
+        params.push(campusEta);
+      }
+      if (patch.timeline?.collab_from !== undefined) {
+        sets.push('collab_from = ?');
+        params.push(patch.timeline.collab_from);
+      }
+      if (patch.timeline?.collab_to !== undefined) {
+        sets.push('collab_to = ?');
+        params.push(patch.timeline.collab_to);
       }
       params.push(userId);
       statements.push({
         sql: `UPDATE travel_timelines SET ${sets.join(', ')} WHERE user_id = ?`,
         params,
+      });
+    }
+
+    if (patch.phases && patch.phases.length > 0) {
+      statements.push({
+        sql: 'DELETE FROM travel_phases WHERE user_id = ?',
+        params: [userId],
+      });
+      patch.phases.forEach((phase, idx) => {
+        statements.push({
+          sql: `INSERT INTO travel_phases
+            (id, user_id, phase_order, from_location, to_location, mode, transport_ref, start_at, end_at, collab_note, created_at, updated_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          params: [
+            crypto.randomUUID(),
+            userId,
+            idx + 1,
+            phase.from_location,
+            phase.to_location,
+            phase.mode,
+            phase.transport_ref ?? null,
+            phase.start_at,
+            phase.end_at,
+            phase.collab_note ?? null,
+            now,
+            now,
+          ],
+        });
       });
     }
 
@@ -651,6 +800,24 @@ export class DatabaseService {
       [userId, friendId],
     );
     return res.changes;
+  }
+
+  /**
+   * Atomically deletes a traveler and all associated child records.
+   *
+   * @param userId Authenticated user ID
+   */
+  public async deleteTraveler(userId: string): Promise<void> {
+    await this.db.batch([
+      { sql: 'DELETE FROM status_updates WHERE user_id = ?', params: [userId] },
+      { sql: 'DELETE FROM friendships WHERE user_id = ? OR friend_id = ?', params: [userId, userId] },
+      { sql: 'DELETE FROM user_contacts WHERE user_id = ?', params: [userId] },
+      { sql: 'DELETE FROM live_states WHERE user_id = ?', params: [userId] },
+      { sql: 'DELETE FROM travel_phases WHERE user_id = ?', params: [userId] },
+      { sql: 'DELETE FROM travel_timelines WHERE user_id = ?', params: [userId] },
+      { sql: 'DELETE FROM user_profiles WHERE user_id = ?', params: [userId] },
+      { sql: 'DELETE FROM users WHERE id = ?', params: [userId] },
+    ]);
   }
 
   /**

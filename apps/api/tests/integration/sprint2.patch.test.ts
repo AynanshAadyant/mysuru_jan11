@@ -109,4 +109,43 @@ describe('Sprint 2 Integration Tests — PATCH /api/travelers/me & Filters', () 
     expect(statusBody.total).toBe(1);
     expect(statusBody.items[0].name).toBe('Ananya Rao');
   });
+
+  it('DELETE /api/travelers/me requires cookie, removes traveler, and clears mysuru_sid', async () => {
+    const adapter = createTestDbAdapter();
+    const app = createApp(adapter, { cookieSecure: false });
+
+    const unauth = await app.request('/api/travelers/me', { method: 'DELETE' });
+    expect(unauth.status).toBe(401);
+
+    const createRes = await app.request('/api/travelers', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        name: 'Vikram Nair',
+        college: 'NIT',
+        origin_city: 'Kochi',
+        mode: 'TRAIN',
+        status: 'PLANNING',
+      }),
+    });
+    expect(createRes.status).toBe(201);
+    const cookie = (createRes.headers.get('set-cookie') ?? '').split(';')[0];
+
+    const delRes = await app.request('/api/travelers/me', {
+      method: 'DELETE',
+      headers: { Cookie: cookie },
+    });
+    expect(delRes.status).toBe(200);
+    expect(await delRes.json()).toEqual({ ok: true });
+    expect(delRes.headers.get('set-cookie')).toContain('mysuru_sid=;');
+
+    const meAfter = await app.request('/api/me', {
+      headers: { Cookie: cookie },
+    });
+    expect(meAfter.status).toBe(401);
+
+    const feedAfter = await app.request('/api/travelers');
+    const feedBody = await feedAfter.json();
+    expect(feedBody.total).toBe(0);
+  });
 });

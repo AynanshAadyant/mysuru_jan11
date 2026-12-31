@@ -5,14 +5,34 @@ import type {
   CreateUpdateSchema,
   PatchTravelerSchema,
   TravelMode,
+  TravelPhaseInputSchema,
   TravelStatus,
   UpdateTag,
 } from './schemas.js';
 
 export type ContactsPayload = NonNullable<z.infer<typeof ContactsSchema>>;
+export type TravelPhaseInput = z.infer<typeof TravelPhaseInputSchema>;
 export type CreateTravelerInput = z.infer<typeof CreateTravelerSchema>;
 export type PatchTravelerInput = z.infer<typeof PatchTravelerSchema>;
 export type CreateUpdateInput = z.infer<typeof CreateUpdateSchema>;
+
+export type PhaseState = 'UPCOMING' | 'ACTIVE' | 'COMPLETED';
+
+export interface TravelPhase {
+  id: string;
+  phase_order: number;
+  from_location: string;
+  to_location: string;
+  mode: TravelMode;
+  transport_ref: string | null;
+  start_at: string;
+  end_at: string;
+  collab_note: string | null;
+  duration_hours: number;
+  elapsed_hours: number;
+  progress: number;
+  state: PhaseState;
+}
 
 export interface TravelerContacts {
   phone: string | null;
@@ -33,12 +53,18 @@ export interface TravelerProfileCard {
   role: string;
   mode: TravelMode;
   transport_ref: string | null;
+  journey_start_at: string | null;
   boarding_at: string | null;
   arrival_city: string | null;
   arrival_at: string | null;
   campus_eta: string | null;
+  collab_from: string | null;
+  collab_to: string | null;
   status: TravelStatus;
   progress: number;
+  total_hours: number;
+  elapsed_hours: number;
+  phases: TravelPhase[];
   location_note: string | null;
   free_to_meet: boolean;
   status_updated_at: string;

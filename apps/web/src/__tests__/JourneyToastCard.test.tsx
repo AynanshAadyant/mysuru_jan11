@@ -15,11 +15,48 @@ const baseTraveler: TravelerFeedItem = {
   mode: 'TRAIN',
   transport_ref: '12782 Swarna Jayanti',
   boarding_at: '2027-01-09T05:10:00+05:30',
+  journey_start_at: '2027-01-09T05:10:00+05:30',
   arrival_city: 'MYS',
   arrival_at: '2027-01-11T02:30:00+05:30',
   campus_eta: '2027-01-11T07:00:00+05:30',
+  collab_from: '2027-01-10T10:00:00+05:30',
+  collab_to: '2027-01-10T14:00:00+05:30',
   status: 'IN_TRANSIT',
-  progress: 42,
+  progress: 50,
+  total_hours: 8,
+  elapsed_hours: 4,
+  phases: [
+    {
+      id: 'p-1',
+      phase_order: 1,
+      from_location: 'Delhi',
+      to_location: 'Bengaluru',
+      mode: 'FLIGHT',
+      transport_ref: '6E-2142',
+      start_at: '2027-01-10T06:00:00Z',
+      end_at: '2027-01-10T09:00:00Z',
+      collab_note: 'Landing T2',
+      duration_hours: 3,
+      elapsed_hours: 3,
+      progress: 100,
+      state: 'COMPLETED',
+    },
+    {
+      id: 'p-2',
+      phase_order: 2,
+      from_location: 'Bengaluru',
+      to_location: 'Mysuru',
+      mode: 'BUS',
+      transport_ref: 'KSRTC',
+      start_at: '2027-01-10T10:00:00Z',
+      end_at: '2027-01-10T14:00:00Z',
+      collab_note: null,
+      duration_hours: 4,
+      elapsed_hours: 1,
+      progress: 25,
+      state: 'ACTIVE',
+    },
+  ],
   location_note: 'Crossing Bhopal',
   free_to_meet: true,
   status_updated_at: '2027-01-09T18:00:00Z',
@@ -77,5 +114,47 @@ describe('Sprint 2 JourneyToastCard & Show Contacts', () => {
 
     fireEvent.click(screen.getByRole('button', { name: /Show Contacts/i }));
     expect(screen.getByText(/No contact details shared by this peer/i)).toBeInTheDocument();
+  });
+
+  it('renders phase-wise itinerary and hourly progress', () => {
+    render(
+      <JourneyToastCard
+        traveler={baseTraveler}
+        isSelected={true}
+        isMe={false}
+        onSelect={vi.fn()}
+        onToggleFriend={vi.fn()}
+      />,
+    );
+
+    expect(screen.getByText(/4\.0h \/ 8\.0h · 50%/i)).toBeInTheDocument();
+    expect(screen.getByText(/Phase 1: Delhi → Bengaluru/i)).toBeInTheDocument();
+    expect(screen.getByText(/Phase 2: Bengaluru → Mysuru/i)).toBeInTheDocument();
+  });
+
+  it('renders Edit and Delete buttons when isMe is true and stops propagation', () => {
+    const onSelect = vi.fn();
+    const onEditMe = vi.fn();
+    const onDeleteMe = vi.fn();
+
+    render(
+      <JourneyToastCard
+        traveler={baseTraveler}
+        isSelected={false}
+        isMe={true}
+        onSelect={onSelect}
+        onToggleFriend={vi.fn()}
+        onEditMe={onEditMe}
+        onDeleteMe={onDeleteMe}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: /Edit my status/i }));
+    expect(onEditMe).toHaveBeenCalledTimes(1);
+    expect(onSelect).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole('button', { name: /Delete my status/i }));
+    expect(onDeleteMe).toHaveBeenCalledTimes(1);
+    expect(onSelect).not.toHaveBeenCalled();
   });
 });

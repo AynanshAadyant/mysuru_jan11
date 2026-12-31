@@ -22,6 +22,8 @@ import { ValidationService } from './services/ValidationService.js';
 export interface AppConfig {
   cookieSecure: boolean;
   rateLimiter?: RateLimiter;
+  createRateLimiter?: RateLimiter;
+  readRateLimiter?: RateLimiter;
 }
 
 /**
@@ -54,15 +56,29 @@ export function createApp(
   const friendController = new FriendController(db);
   const updateController = new UpdateController(db, validation);
 
-  const limiter = config.rateLimiter ?? new InMemoryRateLimiter(60, 60_000);
+  const createLimiter =
+    config.createRateLimiter ?? config.rateLimiter ?? new InMemoryRateLimiter(5, 15 * 60_000);
+  const writeLimiter = config.rateLimiter ?? new InMemoryRateLimiter(30, 60_000);
+  const readLimiter = config.readRateLimiter ?? new InMemoryRateLimiter(120, 60_000);
+
+  const createMiddleware = rateLimitMiddleware(createLimiter, { keyPrefix: 'create' });
+  const writeMiddleware = rateLimitMiddleware(writeLimiter, { keyPrefix: 'write' });
+  const readMiddleware = rateLimitMiddleware(readLimiter, { keyPrefix: 'read' });
+
   app.use('/api/travelers', async (c, next) => {
-    if (c.req.method === 'POST') return rateLimitMiddleware(limiter)(c, next);
+    if (c.req.method === 'POST') return createMiddleware(c, next);
+    if (c.req.method === 'GET') return readMiddleware(c, next);
     await next();
   });
-  app.use('/api/travelers/me', rateLimitMiddleware(limiter));
-  app.use('/api/friends/*', rateLimitMiddleware(limiter));
+  app.use('/api/me', async (c, next) => {
+    if (c.req.method === 'GET') return readMiddleware(c, next);
+    await next();
+  });
+  app.use('/api/travelers/me', writeMiddleware);
+  app.use('/api/friends/*', writeMiddleware);
   app.use('/api/updates', async (c, next) => {
-    if (c.req.method === 'POST') return rateLimitMiddleware(limiter)(c, next);
+    if (c.req.method === 'POST') return writeMiddleware(c, next);
+    if (c.req.method === 'GET') return readMiddleware(c, next);
     await next();
   });
 

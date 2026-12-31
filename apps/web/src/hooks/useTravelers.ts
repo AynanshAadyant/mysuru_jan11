@@ -6,8 +6,10 @@ import type {
 } from '@mysuru/shared';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
+  ApiClientError,
   addFriend,
   createTraveler,
+  deleteMe,
   fetchMe,
   fetchTravelers,
   patchMe,
@@ -49,6 +51,12 @@ export function useCreateTravelerMutation() {
       qc.setQueryData(['me'], me);
       qc.invalidateQueries({ queryKey: ['travelers'] });
     },
+    onError: (err) => {
+      if (err instanceof ApiClientError && err.status === 409) {
+        qc.invalidateQueries({ queryKey: ['me'] });
+        qc.invalidateQueries({ queryKey: ['travelers'] });
+      }
+    },
   });
 }
 
@@ -61,6 +69,20 @@ export function usePatchMeMutation() {
     mutationFn: (payload: PatchTravelerInput) => patchMe(payload),
     onSuccess: (me) => {
       qc.setQueryData(['me'], me);
+      qc.invalidateQueries({ queryKey: ['travelers'] });
+    },
+  });
+}
+
+/**
+ * Mutation to delete the authenticated user's status/journey and clear the session.
+ */
+export function useDeleteMeMutation() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: () => deleteMe(),
+    onSuccess: () => {
+      qc.setQueryData(['me'], null);
       qc.invalidateQueries({ queryKey: ['travelers'] });
     },
   });

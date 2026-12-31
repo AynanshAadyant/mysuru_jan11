@@ -22,8 +22,9 @@ export function createTravelerRoutes(
 
   router.get('/me', requireSession(db, session), (c) => controller.getMe(c));
   router.get('/travelers', optionalSession(db, session), (c) => controller.listTravelers(c));
-  router.post('/travelers', (c) => controller.createTraveler(c));
+  router.post('/travelers', optionalSession(db, session), (c) => controller.createTraveler(c));
   router.patch('/travelers/me', requireSession(db, session), (c) => controller.patchMe(c));
+  router.delete('/travelers/me', requireSession(db, session), (c) => controller.deleteMe(c));
 
   return router;
 }

@@ -1,5 +1,7 @@
 import {
   STATUS_PROGRESS_MAP,
+  computeJourneyProgress,
+  type RawTravelPhase,
   type TravelMode,
   type TravelStatus,
   type TravelerFeedItem,
@@ -17,10 +19,13 @@ export interface JoinedTravelerRow {
   role: string;
   mode: TravelMode;
   transport_ref: string | null;
+  journey_start_at: string | null;
   boarding_at: string | null;
   arrival_city: string | null;
   arrival_at: string | null;
   campus_eta: string | null;
+  collab_from: string | null;
+  collab_to: string | null;
   status: TravelStatus;
   location_note: string | null;
   free_to_meet: number | boolean;
@@ -31,6 +36,7 @@ export interface JoinedTravelerRow {
   instagram_handle: string | null;
   telegram_handle: string | null;
   is_friend?: number | boolean;
+  phases?: RawTravelPhase[];
 }
 
 /**
@@ -54,6 +60,7 @@ export class FeedSortService {
    * @returns Normalized `TravelerProfileCard`
    */
   public toProfileCard(row: JoinedTravelerRow): TravelerProfileCard {
+    const computed = computeJourneyProgress(row.phases ?? [], row.status);
     return {
       id: row.id,
       name: row.name,
@@ -65,12 +72,18 @@ export class FeedSortService {
       role: row.role,
       mode: row.mode,
       transport_ref: row.transport_ref ?? null,
+      journey_start_at: row.journey_start_at ?? null,
       boarding_at: row.boarding_at ?? null,
       arrival_city: row.arrival_city ?? null,
       arrival_at: row.arrival_at ?? null,
       campus_eta: row.campus_eta ?? null,
+      collab_from: row.collab_from ?? null,
+      collab_to: row.collab_to ?? null,
       status: row.status,
-      progress: this.getProgressForStatus(row.status),
+      progress: computed.progress,
+      total_hours: computed.total_hours,
+      elapsed_hours: computed.elapsed_hours,
+      phases: computed.phases,
       location_note: row.location_note ?? null,
       free_to_meet: Boolean(row.free_to_meet),
       status_updated_at: row.status_updated_at,

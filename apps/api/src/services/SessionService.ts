@@ -1,5 +1,5 @@
 import type { Context } from 'hono';
-import { getCookie, setCookie } from 'hono/cookie';
+import { deleteCookie, getCookie, setCookie } from 'hono/cookie';
 
 export const SESSION_COOKIE_NAME = 'mysuru_sid';
 export const SESSION_MAX_AGE_SECONDS = 7776000; // 90 days
@@ -55,6 +55,21 @@ export class SessionService {
       sameSite: 'Lax',
       path: '/',
       maxAge: SESSION_MAX_AGE_SECONDS,
+    });
+  }
+
+  /**
+   * Clears the `mysuru_sid` cookie from the client.
+   *
+   * @param c Hono request context
+   * @param secure Whether the `Secure` attribute should be set (true in production HTTPS)
+   */
+  public clearCookie(c: Context, secure: boolean): void {
+    deleteCookie(c, SESSION_COOKIE_NAME, {
+      httpOnly: true,
+      secure,
+      sameSite: 'Lax',
+      path: '/',
     });
   }
 }

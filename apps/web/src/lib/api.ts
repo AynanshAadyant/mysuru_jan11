@@ -118,6 +118,15 @@ export function patchMe(payload: PatchTravelerInput): Promise<MeResponse> {
 }
 
 /**
+ * Deletes the authenticated traveler's status and clears the `mysuru_sid` cookie.
+ */
+export function deleteMe(): Promise<{ ok: true }> {
+  return requestJson<{ ok: true }>('/api/travelers/me', {
+    method: 'DELETE',
+  });
+}
+
+/**
  * Adds a peer to the authenticated user's friends (`POST /api/friends/:friendId`).
  */
 export function addFriend(friendId: string): Promise<FriendToggleResponse> {
