@@ -8,11 +8,18 @@
 ## 2. Environment Files
 
 ### `apps/api/.dev.vars` (Gitignored — Never Commit)
-Used by `wrangler dev` and local Node/Postgres test runners:
+Used by `wrangler dev` and local Node/Postgres runners. Uses individual credentials (`DB_*`) in local/dev and `DATABASE_URL` in production:
 ```ini
-# Local PostgreSQL connection (uses PostgresAdapter when set)
-DATABASE_URL="postgres://postgres:postgres@localhost:5432/mysuru_jan11"
-TEST_DATABASE_URL="postgres://postgres:postgres@localhost:5432/mysuru_jan11_test"
+# Local / Dev PostgreSQL credentials
+DB_HOST="localhost"
+DB_PORT="5432"
+DB_USER="postgres"
+DB_PASSWORD="your_local_password"
+DB_NAME="mysuru_jan11"
+DB_SSL="false"
+
+# Production PostgreSQL URL (used when APP_ENV=production)
+# DATABASE_URL="postgres://user:password@host:5432/mysuru_jan11"
 
 # Cookie & environment flags
 COOKIE_SECURE="false"

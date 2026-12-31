@@ -1,9 +1,9 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { serve } from '@hono/node-server';
-import { Pool } from 'pg';
-import { PostgresAdapter } from './adapters/PostgresAdapter.js';
+import { PostgresAdapter, createPgPoolFromEnv } from './adapters/PostgresAdapter.js';
 import { createApp } from './app.js';
+import { DatabaseService } from './services/DatabaseService.js';
 
 /**
  * Loads key=value pairs from `.dev.vars` into `process.env` when running locally.
@@ -26,16 +26,39 @@ function loadDevVars(): void {
   }
 }
 
-loadDevVars();
+/**
+ * Verifies the database connection, ensures required tables exist, and starts the HTTP server.
+ */
+export async function startServer(): Promise<void> {
+  loadDevVars();
 
-const databaseUrl =
-  process.env.DATABASE_URL ?? 'postgres://postgres:postgres@localhost:5432/mysuru_jan11';
-const port = Number(process.env.PORT ?? 8787);
+  const port = Number(process.env.PORT ?? 8787);
+  const pool = createPgPoolFromEnv(process.env);
+  const adapter = new PostgresAdapter(pool);
+  const db = new DatabaseService(adapter);
 
-const pool = new Pool({ connectionString: databaseUrl });
-const app = createApp(new PostgresAdapter(pool), {
-  cookieSecure: process.env.COOKIE_SECURE === 'true',
-});
+  try {
+    await db.verifyConnection();
+    console.log('Database connection verified.');
 
-console.log(`mysuru-jan11 API listening on http://localhost:${port}`);
-serve({ fetch: app.fetch, port });
+    await db.ensureSchema();
+    console.log('Database schema verified.');
+  } catch (error) {
+    await pool.end().catch(() => {});
+    throw error;
+  }
+
+  const app = createApp(adapter, {
+    cookieSecure: process.env.COOKIE_SECURE === 'true',
+  });
+
+  console.log(`mysuru-jan11 API listening on http://localhost:${port}`);
+  serve({ fetch: app.fetch, port });
+}
+
+if (!process.env.VITEST) {
+  startServer().catch((error) => {
+    console.error('Failed to start server:', error);
+    process.exit(1);
+  });
+}

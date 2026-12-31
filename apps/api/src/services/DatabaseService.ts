@@ -40,6 +40,147 @@ export interface StatusUpdateRow {
   created_at: string;
 }
 
+interface TableDefinition {
+  table: string;
+  statements: SqlStatement[];
+}
+
+const TABLE_DEFINITIONS: TableDefinition[] = [
+  {
+    table: 'users',
+    statements: [
+      {
+        sql: `CREATE TABLE IF NOT EXISTS users (
+          id                  TEXT PRIMARY KEY,
+          session_token_hash  TEXT UNIQUE NOT NULL,
+          created_at          TEXT NOT NULL,
+          updated_at          TEXT NOT NULL
+        )`,
+        params: [],
+      },
+    ],
+  },
+  {
+    table: 'user_profiles',
+    statements: [
+      {
+        sql: `CREATE TABLE IF NOT EXISTS user_profiles (
+          user_id             TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+          name                TEXT NOT NULL,
+          college             TEXT,
+          origin_city         TEXT NOT NULL,
+          origin_lat          REAL,
+          origin_lng          REAL,
+          avatar_emoji        TEXT NOT NULL DEFAULT '🧑‍💻',
+          role                TEXT NOT NULL DEFAULT 'SE',
+          updated_at          TEXT NOT NULL
+        )`,
+        params: [],
+      },
+      {
+        sql: 'CREATE INDEX IF NOT EXISTS idx_profiles_origin_college ON user_profiles(origin_city, college)',
+        params: [],
+      },
+    ],
+  },
+  {
+    table: 'travel_timelines',
+    statements: [
+      {
+        sql: `CREATE TABLE IF NOT EXISTS travel_timelines (
+          user_id             TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+          mode                TEXT NOT NULL,
+          transport_ref       TEXT,
+          boarding_at         TEXT,
+          arrival_city        TEXT,
+          arrival_at          TEXT,
+          campus_eta          TEXT,
+          updated_at          TEXT NOT NULL
+        )`,
+        params: [],
+      },
+      {
+        sql: 'CREATE INDEX IF NOT EXISTS idx_timelines_mode_ref ON travel_timelines(mode, transport_ref)',
+        params: [],
+      },
+    ],
+  },
+  {
+    table: 'live_states',
+    statements: [
+      {
+        sql: `CREATE TABLE IF NOT EXISTS live_states (
+          user_id             TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+          status              TEXT NOT NULL DEFAULT 'PLANNING',
+          location_note       TEXT,
+          free_to_meet        INTEGER NOT NULL DEFAULT 0,
+          updated_at          TEXT NOT NULL
+        )`,
+        params: [],
+      },
+      {
+        sql: 'CREATE INDEX IF NOT EXISTS idx_live_states_status ON live_states(status, updated_at)',
+        params: [],
+      },
+    ],
+  },
+  {
+    table: 'user_contacts',
+    statements: [
+      {
+        sql: `CREATE TABLE IF NOT EXISTS user_contacts (
+          user_id             TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+          phone               TEXT,
+          email               TEXT,
+          linkedin_url        TEXT,
+          instagram_handle    TEXT,
+          telegram_handle     TEXT,
+          updated_at          TEXT NOT NULL
+        )`,
+        params: [],
+      },
+    ],
+  },
+  {
+    table: 'friendships',
+    statements: [
+      {
+        sql: `CREATE TABLE IF NOT EXISTS friendships (
+          user_id             TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+          friend_id           TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+          created_at          TEXT NOT NULL,
+          PRIMARY KEY (user_id, friend_id),
+          CHECK (user_id != friend_id)
+        )`,
+        params: [],
+      },
+      {
+        sql: 'CREATE INDEX IF NOT EXISTS idx_friendships_user ON friendships(user_id)',
+        params: [],
+      },
+    ],
+  },
+  {
+    table: 'status_updates',
+    statements: [
+      {
+        sql: `CREATE TABLE IF NOT EXISTS status_updates (
+          id                  TEXT PRIMARY KEY,
+          user_id             TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+          message             TEXT NOT NULL,
+          tag                 TEXT NOT NULL DEFAULT 'GENERAL',
+          created_at          TEXT NOT NULL
+        )`,
+        params: [],
+      },
+      {
+        sql: 'CREATE INDEX IF NOT EXISTS idx_updates_created ON status_updates(created_at DESC)',
+        params: [],
+      },
+    ],
+  },
+];
+
 /**
  * Encapsulates all parameterized SQL operations across the 7 normalized tables.
  */
@@ -53,6 +194,44 @@ export class DatabaseService {
    */
   constructor(db: DbAdapter) {
     this.db = db;
+  }
+
+  /**
+   * Verifies that the underlying database connection is reachable.
+   */
+  public async verifyConnection(): Promise<void> {
+    await this.db.queryOne<{ ok: number }>('SELECT 1 AS ok');
+  }
+
+  /**
+   * Checks whether a table exists by executing a lightweight `LIMIT 1` query.
+   *
+   * @param table Table name from `TABLE_DEFINITIONS`
+   * @returns `true` if the table exists, `false` otherwise
+   */
+  private async tableExists(table: string): Promise<boolean> {
+    try {
+      await this.db.queryOne(`SELECT 1 FROM ${table} LIMIT 1`);
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  /**
+   * Creates any missing normalized tables and indexes.
+   */
+  public async ensureSchema(): Promise<void> {
+    const missingStatements: SqlStatement[] = [];
+    for (const def of TABLE_DEFINITIONS) {
+      const exists = await this.tableExists(def.table);
+      if (!exists) {
+        missingStatements.push(...def.statements);
+      }
+    }
+    if (missingStatements.length > 0) {
+      await this.db.batch(missingStatements);
+    }
   }
 
   /**
