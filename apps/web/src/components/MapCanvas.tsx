@@ -176,7 +176,7 @@ export function MapCanvas({
           <Marker position={campusPos} icon={campusIcon}>
             <Popup>
               <div className="text-xs font-medium text-neutral-900">
-                Infosys Mysuru Campus (Hebbal)
+                Infosys Mysore Campus (Hebbal)
               </div>
             </Popup>
           </Marker>
@@ -221,7 +221,7 @@ export function MapCanvas({
           className="pointer-events-auto flex h-9 items-center gap-2 rounded-full border border-white/10 bg-[#161B24]/95 px-3.5 text-xs font-semibold text-white shadow-lg backdrop-blur-md transition hover:border-white/25"
         >
           <span className="h-2 w-2 rounded-full bg-[#22C55E] shadow-[0_0_8px_#22C55E]" />
-          <span>Infosys Mysuru · Jan 11</span>
+          <span>Infosys Mysore · Jan 11</span>
           <span className="tabular-nums text-white/60">({totalCount})</span>
         </button>
 
