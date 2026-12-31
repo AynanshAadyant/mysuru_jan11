@@ -67,7 +67,9 @@ describe('Sprint 1 App Shell', () => {
 
     render(<App />);
 
-    expect(await screen.findByText(/Infosys Mysuru · Jan 11/i)).toBeInTheDocument();
+    expect(await screen.findByText(/Infosys Mysore · Jan 11/i)).toBeInTheDocument();
+    expect(screen.queryByText(/^v1$/i)).not.toBeInTheDocument();
+    expect(await screen.findByText(/1 Peer$/i)).toBeInTheDocument();
     expect(await screen.findByText(/Aynansh Aadyant/i)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Add My Status/i })).toBeInTheDocument();
 

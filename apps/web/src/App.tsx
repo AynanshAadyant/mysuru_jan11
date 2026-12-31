@@ -103,13 +103,10 @@ function MysuruBoard() {
         <div className="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-3 px-4 py-3">
           <div className="flex items-center gap-2.5">
             <h1 className="text-base font-bold tracking-tight text-white sm:text-lg">
-              Infosys Mysuru · Jan 11
+              Infosys Mysore · Jan 11
             </h1>
-            <span className="rounded-full border border-[#FFFC00]/40 bg-[#FFFC00]/10 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-[#FFFC00]">
-              v1
-            </span>
             <span className="tabular-nums text-xs text-white/50">
-              {isLoading ? 'Loading…' : `${totalCount} peers`}
+              {isLoading ? 'Loading…' : `${totalCount} ${totalCount === 1 ? 'Peer' : 'Peers'}`}
             </span>
           </div>
 

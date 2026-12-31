@@ -59,10 +59,16 @@ export function JourneyToastCard({
       contacts.telegram_handle,
   );
 
+  const activePhase =
+    traveler.phases?.find((p) => p.state === 'ACTIVE') ??
+    traveler.phases?.find((p) => p.state === 'UPCOMING') ??
+    traveler.phases?.[traveler.phases.length - 1] ??
+    null;
+
   return (
     <article
       onClick={() => onSelect(traveler)}
-      className={`w-full cursor-pointer rounded-2xl border p-3 text-left transition-all ${
+      className={`w-full cursor-pointer rounded-2xl border p-2.5 sm:p-3 text-left transition-all ${
         traveler.is_friend
           ? 'border-white/12 border-l-[3px] border-l-[#FFFC00] bg-[#161B24]/95'
           : 'border-white/10 bg-[#161B24]/95'
@@ -70,8 +76,8 @@ export function JourneyToastCard({
     >
       {/* Header Row */}
       <div className="flex items-start justify-between gap-2">
-        <div className="flex min-w-0 items-center gap-2.5">
-          <div className="flex h-[38px] w-[38px] shrink-0 items-center justify-center rounded-full border border-white/10 bg-[#0E1117] text-lg">
+        <div className="flex min-w-0 items-center gap-2 sm:gap-2.5">
+          <div className="flex h-8 w-8 sm:h-[38px] sm:w-[38px] shrink-0 items-center justify-center rounded-full border border-white/10 bg-[#0E1117] text-base sm:text-lg">
             {traveler.avatar_emoji}
           </div>
           <div className="min-w-0">
@@ -93,7 +99,7 @@ export function JourneyToastCard({
           </div>
         </div>
 
-        <div className="flex shrink-0 items-center gap-1.5">
+        <div className="flex shrink-0 items-center justify-end">
           <span
             className={`rounded-full px-2 py-0.5 text-[10px] font-semibold tracking-wide ${
               STATUS_BADGE_COLORS[traveler.status]
@@ -101,84 +107,61 @@ export function JourneyToastCard({
           >
             {traveler.status.replace(/_/g, ' ')}
           </span>
-
-          {isMe ? (
-            <div className="flex items-center gap-1">
-              {onEditMe && (
-                <button
-                  type="button"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    onEditMe();
-                  }}
-                  aria-label="Edit my status"
-                  className="inline-flex h-9 items-center gap-1 rounded-full border border-white/15 bg-white/5 px-2.5 text-xs font-semibold text-white transition hover:border-white/30"
-                >
-                  <Pencil className="h-3.5 w-3.5 text-[#FFFC00]" />
-                  <span>Edit</span>
-                </button>
-              )}
-              {onDeleteMe && (
-                <button
-                  type="button"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    onDeleteMe();
-                  }}
-                  aria-label="Delete my status"
-                  className="inline-flex h-9 items-center gap-1 rounded-full border border-red-400/25 bg-red-500/10 px-2.5 text-xs font-semibold text-red-300 transition hover:border-red-400/50 hover:bg-red-500/20"
-                >
-                  <Trash2 className="h-3.5 w-3.5" />
-                  <span className="sr-only sm:not-sr-only">Delete</span>
-                </button>
-              )}
-            </div>
-          ) : (
-            <button
-              type="button"
-              onClick={(e) => {
-                e.stopPropagation();
-                onToggleFriend(traveler);
-              }}
-              aria-label={traveler.is_friend ? `Remove ${traveler.name} from friends` : `Add ${traveler.name} as friend`}
-              className={`flex h-9 items-center gap-1 rounded-full px-2.5 text-xs font-semibold transition ${
-                traveler.is_friend
-                  ? 'border border-[#FFFC00]/40 bg-[#FFFC00]/15 text-[#FFFC00]'
-                  : 'border border-white/15 bg-white/5 text-white hover:border-white/30'
-              }`}
-            >
-              {traveler.is_friend ? (
-                <>
-                  <UserCheck className="h-3.5 w-3.5" />
-                  <span>Friend</span>
-                </>
-              ) : (
-                <>
-                  <UserPlus className="h-3.5 w-3.5" />
-                  <span>+ Add</span>
-                </>
-              )}
-            </button>
-          )}
         </div>
       </div>
 
-      {/* Dotted / Phase Journey Track */}
-      <DottedJourneyTrack
-        avatarEmoji={traveler.avatar_emoji}
-        originCity={traveler.origin_city}
-        mode={traveler.mode}
-        transportRef={traveler.transport_ref}
-        boardingAt={traveler.boarding_at}
-        arrivalCity={traveler.arrival_city}
-        arrivalAt={traveler.arrival_at}
-        campusEta={traveler.campus_eta}
-        status={traveler.status}
-        progress={traveler.progress}
-        totalHours={traveler.total_hours}
-        elapsedHours={traveler.elapsed_hours}
-        phases={traveler.phases}
-      />
+      {/* Mobile Lean Current Stage (collapsed) + Arrow Button to Expand Full Journey */}
+      <div className="mt-2 flex items-center justify-between gap-2 sm:hidden">
+        <div className="min-w-0 flex-1">
+          <div className="flex items-center justify-between gap-2 text-[11px]">
+            <span className="truncate font-medium text-white/75">
+              {activePhase
+                ? `${activePhase.from_location} → ${activePhase.to_location}`
+                : traveler.status.replace(/_/g, ' ')}
+            </span>
+            <span className="shrink-0 tabular-nums font-semibold text-[#FFFC00]">
+              {traveler.progress}%
+            </span>
+          </div>
+          <div className="mt-1 h-1.5 w-full overflow-hidden rounded-full bg-white/10">
+            <div
+              style={{ width: `${Math.max(4, Math.min(100, traveler.progress))}%` }}
+              className="h-full rounded-full bg-[#FFFC00] transition-all duration-300"
+            />
+          </div>
+        </div>
+        <button
+          type="button"
+          onClick={(e) => {
+            e.stopPropagation();
+            onSelect(traveler);
+          }}
+          aria-label={isSelected ? 'Hide full journey' : 'Show full journey'}
+          aria-expanded={isSelected}
+          className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-white/15 bg-white/5 text-white/75 transition hover:border-white/30 hover:text-white"
+        >
+          {isSelected ? <ChevronUp className="h-4 w-4" /> : <ChevronDown className="h-4 w-4" />}
+        </button>
+      </div>
+
+      {/* Dotted / Phase Journey Track (always on sm+, expanded on mobile) */}
+      <div className={isSelected ? 'block' : 'hidden sm:block'}>
+        <DottedJourneyTrack
+          avatarEmoji={traveler.avatar_emoji}
+          originCity={traveler.origin_city}
+          mode={traveler.mode}
+          transportRef={traveler.transport_ref}
+          boardingAt={traveler.boarding_at}
+          arrivalCity={traveler.arrival_city}
+          arrivalAt={traveler.arrival_at}
+          campusEta={traveler.campus_eta}
+          status={traveler.status}
+          progress={traveler.progress}
+          totalHours={traveler.total_hours}
+          elapsedHours={traveler.elapsed_hours}
+          phases={traveler.phases}
+        />
+      </div>
 
       {/* Collaboration Timing Pill (compact) */}
       {(traveler.collab_from || traveler.collab_to) && (
@@ -374,6 +357,72 @@ export function JourneyToastCard({
           </div>
         </div>
       )}
+
+      {/* Bottom Action Bar (Edit/Delete for self, + Add / Friend for peers) */}
+      <div className="mt-2.5 flex items-center justify-end gap-1.5 border-t border-white/10 pt-2">
+        {isMe ? (
+          <>
+            {onEditMe && (
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onEditMe();
+                }}
+                aria-label="Edit my status"
+                className="inline-flex h-8 items-center gap-1 rounded-full border border-white/15 bg-white/5 px-3 text-xs font-semibold text-white transition hover:border-white/30"
+              >
+                <Pencil className="h-3.5 w-3.5 text-[#FFFC00]" />
+                <span>Edit</span>
+              </button>
+            )}
+            {onDeleteMe && (
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onDeleteMe();
+                }}
+                aria-label="Delete my status"
+                className="inline-flex h-8 items-center gap-1 rounded-full border border-red-400/25 bg-red-500/10 px-3 text-xs font-semibold text-red-300 transition hover:border-red-400/50 hover:bg-red-500/20"
+              >
+                <Trash2 className="h-3.5 w-3.5" />
+                <span>Delete</span>
+              </button>
+            )}
+          </>
+        ) : (
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              onToggleFriend(traveler);
+            }}
+            aria-label={
+              traveler.is_friend
+                ? `Remove ${traveler.name} from friends`
+                : `Add ${traveler.name} as friend`
+            }
+            className={`inline-flex h-8 items-center gap-1 rounded-full px-3 text-xs font-semibold transition ${
+              traveler.is_friend
+                ? 'border border-[#FFFC00]/40 bg-[#FFFC00]/15 text-[#FFFC00]'
+                : 'border border-white/15 bg-white/5 text-white hover:border-white/30'
+            }`}
+          >
+            {traveler.is_friend ? (
+              <>
+                <UserCheck className="h-3.5 w-3.5" />
+                <span>Friend</span>
+              </>
+            ) : (
+              <>
+                <UserPlus className="h-3.5 w-3.5" />
+                <span>+ Add</span>
+              </>
+            )}
+          </button>
+        )}
+      </div>
     </article>
   );
 }

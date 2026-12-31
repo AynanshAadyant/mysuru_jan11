@@ -5,5 +5,5 @@ compatibility_date = "2026-12-01"
 [[d1_databases]]
 binding = "DB"
 database_name = "mysuru-jan11-db"
-database_id = "local-dev-placeholder"
+database_id = "2f7055eb-fa54-43e7-b78c-26442e33b2d8"
 migrations_dir = "migrations"

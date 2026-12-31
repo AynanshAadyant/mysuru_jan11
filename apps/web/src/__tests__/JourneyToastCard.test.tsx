@@ -157,4 +157,23 @@ describe('Sprint 2 JourneyToastCard & Show Contacts', () => {
     expect(onDeleteMe).toHaveBeenCalledTimes(1);
     expect(onSelect).not.toHaveBeenCalled();
   });
+
+  it('shows current stage and an arrow button to toggle full journey', () => {
+    const onSelect = vi.fn();
+
+    render(
+      <JourneyToastCard
+        traveler={baseTraveler}
+        isSelected={false}
+        isMe={false}
+        onSelect={onSelect}
+        onToggleFriend={vi.fn()}
+      />,
+    );
+
+    expect(screen.getByText(/Bengaluru → Mysuru/i)).toBeInTheDocument();
+    const arrowBtn = screen.getByRole('button', { name: /Show full journey/i });
+    fireEvent.click(arrowBtn);
+    expect(onSelect).toHaveBeenCalledTimes(1);
+  });
 });
